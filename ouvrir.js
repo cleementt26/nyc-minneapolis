@@ -90,18 +90,131 @@ function finalReader(assignCover){
   sticker.disabled=true;sticker.setAttribute('aria-hidden','true');
  }
  document.body.classList.add('finalBook');
- // The canvas follows the space left by wrapped titles and the mobile browser chrome.
- if('ResizeObserver' in window){
-  let pending;
-  new ResizeObserver(()=>{
-   if(!dlg.open)return;
-   cancelAnimationFrame(pending);
-   pending=requestAnimationFrame(()=>{if(dlg.open)window.dispatchEvent(new Event('resize'))});
-  }).observe(byId('desk'));
+}
+// Runs in the encrypted reader's scope. Reuse its book transform, bounds,
+// animation loop, loupe and navigation instead of scaling the whole dialog.
+function installBookTouch(){
+ const points=new Map();
+ let origin=null;
+ function measure(){
+  const [a,b=a]=points.values(),rect=desk.getBoundingClientRect();
+  return {
+   x:(a.x+b.x-rect.width)/2-rect.left,
+   y:(a.y+b.y-rect.height)/2-rect.top,
+   distance:Math.max(8,Math.hypot(a.x-b.x,a.y-b.y))
+  }
  }
+ function rebase(){
+  origin={...measure(),scale:zoom,px:pan.x,py:pan.y};
+ }
+ function consume(e){
+  if(e.cancelable)e.preventDefault();
+  e.stopImmediatePropagation();
+ }
+ function clearTouches(){
+  // A normal one-finger page drag also calls resetZoom when it starts.
+  if(!origin)return;
+  origin=null;
+  const ids=[...points.keys()];points.clear();
+  for(const id of ids)if(desk.hasPointerCapture(id))desk.releasePointerCapture(id);
+  desk.style.cursor='grab';
+ }
+ // Resolve fine text and faces from the original page images once a
+ // pinch settles. Avoid allocating three oversized full-screen canvases.
+ let detail=null;
+ function forgetDetail(){
+  if(!detail)return;
+  detail.remove();detail.width=detail.height=1;detail=null
+ }
+ function sharpen(){
+  if(detail||zoom<=1||!position||active||shown!==page||!reading||!dlg.open)return;
+  const pages=folios(),images=pages.map(n=>getPic(n));
+  if(!images.every(rec=>rec?.ready))return;
+  const {P,Y}=position;
+  const side=Math.min(1440,...images.map(rec=>rec.im.naturalWidth));
+  if(!side||side<=P*box.d)return;
+  const pad=Math.ceil(side*.015),toCSS=n=>n*P/side+'px';
+  const layer=document.createElement('canvas');
+  layer.width=side*pages.length+2*pad;layer.height=side+2*pad;
+  const c=layer.getContext('2d');
+  if(!c)return;
+  layer.style.cssText='inset:auto;left:50%;transform:translateX(-50%);top:'+
+   (Y/box.d-P*pad/side)+'px;width:'+toCSS(layer.width)+';height:'+toCSS(layer.height);
+  c.imageSmoothingQuality='high';
+  for(let i=0;i<pages.length;i++){
+   const left=pages.length===2?i===0:pages[i]===lastFace();
+   c.setTransform(side,0,0,side,pad+side*(i+Number(left)),pad);
+   pageTexture(c,pages[i],left?-1:1)
+  }
+  glaze.before(layer);detail=layer
+ }
+ // A pinch can finish before the high-resolution page has loaded.
+ const paint=renderBook;
+ renderBook=function(){paint();if(!origin)sharpen()};
+ const resetView=resetZoom;
+ resetZoom=function(){clearTouches();forgetDetail();resetView()};
+ function startTouch(e){
+  if(e.pointerType!=='touch'||!reading||!position||!dlg.open)return;
+  if(active&&(!active.held||active.run))return;
+  points.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(points.size===1&&zoom===1)return;
+  // A finger can already have lifted the edge of a page before the
+  // second finger lands. Restore that page without committing a turn.
+  if(active){cancel();ask()}
+  drag=null;
+  consume(e);
+  desk.setPointerCapture(e.pointerId);
+  rebase();
+ }
+ function moveTouch(e){
+  if(!points.has(e.pointerId))return;
+  points.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(!origin)return;
+  consume(e);
+  const mid=measure(),before=zoom;
+  zoom=clamp(origin.scale*mid.distance/origin.distance,1,5);
+  const ratio=zoom/origin.scale;
+  // Keep the detail between the fingers under their moving midpoint.
+  pan.x=mid.x-(origin.x-origin.px)*ratio;
+  pan.y=mid.y-(origin.y-origin.py)*ratio;
+  if(zoom===1){pan.x=0;pan.y=0}else constrain();
+  if((before>1)!==(zoom>1))label('magnify',zoom>1?'Réduire':'Agrandir',zoom>1?'unzoom':'zoom');
+  ask()
+ }
+ function endTouch(e){
+  if(e.type==='lostpointercapture'&&e.target!==desk)return;
+  if(!points.delete(e.pointerId)||!origin)return;
+  consume(e);
+  // Keep ownership until the last finger is up, including at 1×.
+  if(points.size){rebase();return}
+  origin=null;
+  desk.style.cursor='grab';
+  targetLight={x:-.22,y:-.18};
+  if(zoom<1.025)resetZoom();
+  else sharpen();
+  ask()
+ }
+ function interrupt(){
+  if(!points.size)return;
+  clearTouches();points.clear();
+  if(drag){drag=null;if(active?.held&&!active.run)cancel()}
+  if(zoom===1)forgetDetail();else sharpen();
+  ask()
+ }
+ desk.addEventListener('pointerdown',startTouch,true);
+ desk.addEventListener('pointermove',moveTouch,true);
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])desk.addEventListener(type,endTouch,true);
+ // Suppress native magnification only over the open book (including Safari).
+ const prevent=e=>{if(reading&&dlg.open&&e.cancelable)e.preventDefault()};
+ for(const type of ['gesturestart','gesturechange'])desk.addEventListener(type,prevent,{passive:false});
+ desk.addEventListener('touchmove',e=>{if(e.touches.length>1)prevent(e)},{passive:false});
+ dlg.addEventListener('close',interrupt);
+ window.addEventListener('blur',interrupt);
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()});
 }
 
 const readerStyles=`
+.finalBook #viewer.read #desk{touch-action:none;overscroll-behavior:contain}
 .startingBook>header,.startingBook>main:not(#gate),.startingBook>footer,
 #startReview,#reviewToggle,#sideBySide,#reviewSummary,#blowup,
 .finalBook>footer,.finalBook header .wide>:not(.brand):not(#finalShare):not(#shareNotice),
@@ -353,7 +466,8 @@ try{
      return next
    }`)
   .replace(/if\s*\(\s*im\.complete\s*\)\s*done\(\)/g,
-   'if(im.complete && im.naturalWidth>0)done()');
+   'if(im.complete && im.naturalWidth>0)done()')
+  +'\n;('+installBookTouch.toString()+')();';
  const script=document.createElement('script'), src=URL.createObjectURL(new Blob([reader],{type:'text/javascript'}));
  script.src=src;
  script.onload=()=>{
