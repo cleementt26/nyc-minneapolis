@@ -9,14 +9,14 @@ again.onclick=()=>location.reload();
 gate.className='loading';title.textContent='Ouverture du livre';note.textContent='Les photos se déchiffrent sur ton appareil.';
 if(!window.crypto?.subtle){show('Navigateur incompatible','Ouvre le lien HTTPS complet dans un navigateur récent.');return}
 // Each edition has its own artwork. The print edition also includes the guards.
-function finalReader(){
+function finalReader(assignCover){
  const byId=id=>document.getElementById(id);
  const dlg=byId('viewer'),bar=dlg?.querySelector('.bar');
  const tabs=byId('versions'),read=byId('readMode'),print=byId('printMode');
  const entry=document.querySelector('.actions [data-read]'),controls=byId('pageControl');
  const originalLink=document.querySelector('.actions .toPics'),cover=document.querySelector('.stack .featured');
  const head=document.querySelector('header .wide');
- if(!dlg||!bar||!tabs||!read||!print||!entry||!controls||!cover||!originalLink||!head)return;
+ if(!dlg||!bar||!tabs||!read||!print||!entry||!controls||!cover||!originalLink||!head)throw Error('reader');
  // The original edition switch still calls focus() on this legacy node.
  // Leave an inert placeholder after the encrypted reader has initialised.
  for(const id of ['startReview','reviewToggle','sideBySide','reviewSummary','blowup']){
@@ -76,11 +76,11 @@ function finalReader(){
  originalLink.onclick=()=>open(read);
  const caption=document.createElement('p');
  caption.id='editionHint';
- caption.textContent='Le livre s’ouvre en version CoolLibri, avec des marges prévues pour la reliure.';
+ caption.textContent='La version CoolLibri inclut les marges de reliure du livre imprimé.';
  originalLink.parentElement.after(caption);
  const book=new Image();
  book.alt='Couverture du livre';
- window.albumPhoto(book,'c1',true);
+ assignCover(book,'c1');
  cover.replaceChildren(book);cover.removeAttribute('data-show');
  cover.setAttribute('aria-label','Feuilleter le livre en version CoolLibri');
  cover.onclick=()=>open(print);
@@ -90,6 +90,15 @@ function finalReader(){
   sticker.disabled=true;sticker.setAttribute('aria-hidden','true');
  }
  document.body.classList.add('finalBook');
+ // The canvas follows the space left by wrapped titles and the mobile browser chrome.
+ if('ResizeObserver' in window){
+  let pending;
+  new ResizeObserver(()=>{
+   if(!dlg.open)return;
+   cancelAnimationFrame(pending);
+   pending=requestAnimationFrame(()=>{if(dlg.open)window.dispatchEvent(new Event('resize'))});
+  }).observe(byId('desk'));
+ }
 }
 
 const readerStyles=`
@@ -114,19 +123,6 @@ const readerStyles=`
 .finalBook .stack .goodie:disabled{opacity:1;cursor:default;pointer-events:none;right:-14%;bottom:-10%;width:26%}
 .finalBook .hero .actions{gap:clamp(12px,1.9vw,28px);flex-wrap:wrap}
 .finalBook #editionHint{font-size:.91rem;line-height:1.45;color:#455065;max-width:39ch;margin-top:18px}
-@media(max-width:740px){
- .finalBook header .wide{height:55px}
- .finalBook #home .hero{min-height:calc(100svh - 56px);padding-block:24px max(24px,env(safe-area-inset-bottom));justify-content:center}
- .finalBook #home .stack{width:min(68vw,36svh,360px);margin:4vw auto}
- .finalBook #home h1{font-size:min(21vw,10svh)}
- .finalBook #home .hand{font-size:min(7vw,3.8svh)}
- .finalBook #home .cityInk{height:49%;bottom:18%;opacity:.65}
- .finalBook .hero .actions{margin-top:5vw;justify-content:center;row-gap:5px}
- .finalBook #editionHint{order:5;text-align:center;align-self:center;font-size:.83rem;margin-top:12px}
- .finalBook .hero .cta{font-size:.88rem;min-height:44px;padding-inline:12px;gap:7px}
- .finalBook .hero .toPics{font-size:.86rem}
-}
-.finalBook #viewer.read .bar{grid-template-columns: minmax(max-content,1fr) minmax(0,40%) minmax(max-content,1fr);gap:10px}
 .finalBook #versions{justify-self:start;padding:0;gap:0}
 .finalBook #viewer.read .bar #versions button{border-radius:24px;width:auto;min-width:0;height:36px;min-height:36px;font-size:14px;padding:0 15px;line-height:1.2;color:var(--ink)}
 .finalBook #viewer.read .bar #versions button[aria-pressed=true]{color:#fffaf0;background:var(--ink)}
@@ -134,23 +130,152 @@ const readerStyles=`
 .finalBook #pageControl #backHome{justify-self:end;margin:0 -10px 0 0}
 #shareNotice{position:fixed;z-index:15;top:66px;right:5vw;max-width:80%;background:#172039;color:white;border-radius:20px;padding:9px 16px;font:600 14px/1.35 DM,sans-serif;pointer-events:none}
 #shareNotice:empty{display:none}
-@media(max-width:850px),(max-height:520px){
- .finalBook #viewer.read .bar #versions button{font-size:13px;padding:0 11px;height:32px;min-height:32px}
- .finalBook #viewer.read .bar{gap:5px;grid-template-columns:max-content minmax(0,1fr) max-content}
+/* One entry point for sharing. Keep the two editions and the original artwork. */
+.finalBook .moreTools{display:none!important}
+.finalBook{ -webkit-text-size-adjust:100%;text-size-adjust:100% }
+.finalBook header{padding-top:env(safe-area-inset-top)}
+.finalBook .brand,.finalBook #finalShare{white-space:nowrap;min-height:44px}
+.finalBook .hero .actions button,.finalBook #pageControl button{white-space:nowrap}
+.finalBook .hero .hand{margin-top:5px}
+.finalBook .hero h1{width:max-content;max-width:100%}
+.finalBook #editionHint{font-size:.94rem;max-width:37ch;text-wrap:pretty}
+.finalBook .hero .actions{row-gap:12px}
+.finalBook #viewer.read{height:100%;height:100dvh;overflow:hidden}
+.finalBook #viewer.read .bar{grid-template-columns:max-content minmax(0,1fr) max-content;gap:12px}
+.finalBook #viewer.read #chapters{min-width:0;gap:6px;min-height:44px}
+.finalBook #viewer.read #chapterTitle{line-height:1.22;white-space:normal;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+.finalBook #viewer.read .kit button:not(#close),.finalBook #indexClose{min-width:44px;min-height:44px}
+.finalBook #pageControl button{min-height:44px}
+.finalBook #idxPages button{min-width:0;overflow-wrap:anywhere}
+.finalBook #idxPages button span{font-size:15px}
+.finalBook #viewer.read .bar #versions button{height:40px;padding-inline:14px}
+.finalBook #viewer.read #versions button[aria-pressed=false]{opacity:.85}
+.finalBook #viewer.read .step{height:46px;width:46px}
+.finalBook #viewer.read .step:not(:disabled){background-color:#fffaf0db}
+.finalBook #viewer.read .step:disabled{opacity:.33}
+.finalBook #viewer.read .bar .kit{gap:0}
+.finalBook .bar #versions{min-width:0}
+.finalBook #backHome span:first-child{display:inline-flex}
+.finalBook #shareNotice{top:calc(64px + env(safe-area-inset-top))}
+@media(orientation:portrait) and (max-width:1100px){
+ .finalBook header .wide{height:clamp(54px,7svh,70px)}
+ .finalBook #home .hero{display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:calc(100svh - clamp(54px,7svh,70px) - 1px - env(safe-area-inset-top));padding:clamp(14px,2.4svh,36px) 0 max(18px,env(safe-area-inset-bottom))}
+ .finalBook .heroCopy{display:contents}
+ .finalBook .hero .kicker{margin:0;font-size:clamp(11px,1.52svh,15px)}
+ .finalBook #home h1{font-size:min(21.3vw,10svh);margin:clamp(12px,1.9svh,22px) 0 0;line-height:.86;transform-origin:center}
+ .finalBook #home .hand{align-self:center;font-size:min(7.5vw,3.8svh);margin:clamp(11px,1.8svh,24px) 0 0}
+ .finalBook #home .cityInk{width:100%;height:49%;bottom:18%;opacity:.6;mask-image:linear-gradient(to bottom,transparent,#000 38%,#000 65%,transparent);-webkit-mask-image:linear-gradient(to bottom,transparent,#000 38%,#000 65%,transparent)}
+ .finalBook #home .stack{width:min(68vw,36svh,460px);margin:clamp(34px,5.5svh,68px) auto clamp(35px,5.8svh,72px);flex:none}
+ .finalBook .hero .actions{order:4;justify-content:center;align-items:center;gap:5px clamp(10px,3vw,26px);margin:0;width:100%}
+ .finalBook .hero .cta{font-size:clamp(14px,3.73vw,18px);padding:11px clamp(12px,3.7vw,22px);min-height:48px;gap:7px}
+ .finalBook .hero .toPics{font-size:clamp(14px,3.6vw,17px);gap:5px;min-height:44px}
+ .finalBook #editionHint{order:5;align-self:center;text-align:center;margin:clamp(8px,1.8svh,22px) 0 0;max-width:36ch;font-size:clamp(14px,1.79svh,17px);line-height:1.42;text-wrap:balance}
+ .finalBook #viewer.read .stage{margin-bottom:52px}
+ .finalBook #viewer.read .step{top:auto;bottom:-50px;transform:none;width:48px;height:48px}
+ .finalBook #viewer.read .step.prev{left:calc(50% - 122px)}
+ .finalBook #viewer.read .step.next{right:calc(50% - 122px)}
+ .finalBook #viewer.read .caprow{position:relative;padding-block:5px max(9px,env(safe-area-inset-bottom))}
+ .finalBook #pageControl{display:flex;flex-wrap:nowrap;justify-content:space-between;align-items:center;gap:12px}
+ .finalBook #pageControl .sliderBox{flex:1;min-width:0;margin:0}
+ .finalBook #pageControl #indicator{position:absolute;top:-26px;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;font-size:16px}
+ .finalBook #pageControl #plan,.finalBook #pageControl #backHome{margin:0;gap:6px;padding:0;width:auto;font-size:clamp(14px,2.4vw,16px)}
+ .finalBook #pageControl button span:nth-child(2){display:inline}
 }
-@media(max-width:700px) and (orientation:portrait),(max-width:550px){
- .finalBook #viewer.read .bar{grid-template-columns:1fr auto;row-gap:0}
- .finalBook #pageControl #backHome{margin:0}
-}
-@media(max-width:460px){
- .finalBook #viewer.read .bar{grid-template-columns:minmax(0,1fr) auto;column-gap:4px;row-gap:2px}
+@media(orientation:portrait) and (max-width:700px){
+ .finalBook #viewer.read .bar{grid-template-columns:minmax(0,1fr) auto;gap:0 6px;padding: max(8px,env(safe-area-inset-top)) 12px 0}
  .finalBook #viewer.read .bar #versions{grid-column:1/-1;justify-self:center}
- .finalBook #viewer.read .bar #versions button{font-size:13px;padding:0 15px;height:36px}
- .finalBook #viewer.read #chapters{grid-column:1;grid-row:2;min-width:0;justify-content:flex-start;margin:0}
- .finalBook #viewer.read .bar .kit{grid-column:2;grid-row:2}
- .finalBook #viewer.read .bar .kit button:not(#close){width:37px;min-width:37px;height:40px;min-height:40px}
- .finalBook #viewer.read #chapterTitle{font-size:.875rem}
+ .finalBook #viewer.read .bar #versions button{height:41px;padding-inline:18px;font-size:14px}
+ .finalBook #viewer.read #chapters{grid-column:1/-1;grid-row:2;min-height:46px;justify-content:center;margin:0;gap:5px;padding-block:2px}
+ .finalBook #viewer.read #chapterTitle{font-size:16px}
+ .finalBook #viewer.read .bar .kit{grid-column:1/-1;grid-row:3;justify-self:center;gap:12px}
+ .finalBook #viewer.read .bar .kit button:not(#close){width:44px;min-height:44px}
+ .finalBook #viewer.read .bar .kit button:not(#close) svg{width:23px;height:23px}
 }
+@media(orientation:portrait) and (max-height:740px) and (max-width:700px){
+ .finalBook #viewer.read .bar{padding-top:max(4px,env(safe-area-inset-top));column-gap:4px}
+ .finalBook #viewer.read .bar #versions button{height:37px;font-size:14px}
+ .finalBook #viewer.read #chapters{grid-column:1;min-height:46px}
+ .finalBook #viewer.read #chapterTitle{font-size:14px}
+ .finalBook #viewer.read .bar .kit{grid-column:2;grid-row:2;gap:0}
+ .finalBook #viewer.read .bar .kit button:not(#close){width:40px;min-width:40px}
+ .finalBook #home .stack{width:min(64vw,32svh);margin:4.4svh auto 5.2svh}
+ .finalBook #home h1{font-size:min(20vw,9.5svh)}
+}
+@media(orientation:portrait) and (max-width:350px){
+ .finalBook .hero .actions{flex-direction:column;gap:6px}
+ .finalBook .hero .cta{padding-inline:22px}
+ .finalBook #editionHint{margin-top:2px}
+ .finalBook #home .stack{width:min(64vw,30svh)}
+ .finalBook #viewer.read .bar{padding-inline:8px}
+ .finalBook #viewer.read .bar .kit button:not(#close){width:38px;min-width:38px}
+ .finalBook #pageControl{gap:9px}
+}
+@media(orientation:landscape) and (max-height:600px){
+ .finalBook .wide{width:calc(100% - max(4.5vw,env(safe-area-inset-left)) - max(4.5vw,env(safe-area-inset-right)))}
+ .finalBook header .wide{height:46px}
+ .finalBook .brand{font-size:22px}
+ .finalBook .brand .stamp{width:30px;height:30px}
+ .finalBook #home .hero{display:grid;align-items:center;grid-template-columns:55% 45%;padding:14px 0 max(15px,env(safe-area-inset-bottom));min-height:calc(100svh - 47px);gap:0}
+ .finalBook .heroCopy{display:block}
+ .finalBook #home h1{font-size:min(10.3vw,17.4svh);margin:10px 0 0}
+ .finalBook #home .hand{font-size:min(4vw,6.6svh);margin:10px 0 10px}
+ .finalBook #home .stack{width:min(29vw,54svh);margin:0 auto}
+ .finalBook #home .cityInk{width:56%;height:88%;bottom:0}
+ .finalBook .hero .actions{margin:0;justify-content:start;gap:5px 12px}
+ .finalBook .hero .cta{font-size:14px;min-height:44px;gap:6px;padding:8px 13px}
+ .finalBook .hero .toPics{font-size:14px;min-height:44px;gap:4px}
+ .finalBook #editionHint{font-size:13px;margin:9px 0 0;text-align:left;max-width:39ch}
+ .finalBook #viewer.read .bar{grid-template-columns:auto minmax(0,1fr) auto;min-height:44px;gap:6px;padding-block:0}
+ .finalBook #viewer.read .bar #versions button{height:36px;font-size:13px;padding:0 11px}
+ .finalBook #viewer.read .bar .kit button:not(#close){min-width:40px;width:40px}
+ .finalBook #viewer.read #chapters{grid-column:auto;order:0;margin:0}
+ .finalBook #viewer.read #chapterTitle{font-size:14px}
+ .finalBook #viewer.read .caprow{padding-block:0 max(0px,env(safe-area-inset-bottom))}
+ .finalBook #pageControl{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:18px}
+ .finalBook #pageControl button{min-height:44px}
+ .finalBook #pageControl .sliderBox{max-width:55vw;gap:8px}
+ .finalBook #indicator{min-width:74px}
+}
+@media(orientation:landscape) and (max-width:705px){
+ .finalBook .hero .actions{flex-direction:column;align-items:flex-start;gap:5px}
+ .finalBook .hero .toPics{min-height:38px}
+ .finalBook #editionHint{display:none}
+ .finalBook #viewer.read .bar #versions button{padding-inline:8px}
+ .finalBook #viewer.read .bar .kit button:not(#close){width:38px;min-width:38px}
+}
+@media(prefers-reduced-motion:reduce){.finalBook .stack>*{transition:none!important}}
+
+@media(orientation:portrait) and (max-width:385px){
+ .finalBook .hero .actions{gap:6px 9px}
+ .finalBook .hero .cta{font-size:14px;padding-inline:12px}
+ .finalBook .hero .toPics{font-size:14px}
+}
+@media(orientation:portrait) and (max-height:620px){
+ .finalBook #home .hero{padding-block:12px}
+ .finalBook #home .hand{margin-top:11px}
+ .finalBook #home .stack{margin:26px auto 28px;width:min(51vw,30svh)}
+ .finalBook #editionHint{margin-top:6px}
+}
+@media(orientation:portrait) and (max-width:350px) and (max-height:640px),
+       (orientation:landscape) and (max-height:345px){
+ .finalBook #editionHint{display:none}
+}
+@media(orientation:landscape) and (max-height:350px){
+ .finalBook #home h1{font-size:min(9vw,15svh)}
+ .finalBook #home .hero{padding-block:9px max(9px,env(safe-area-inset-bottom))}
+}
+@media(orientation:landscape) and (max-width:550px){
+ .finalBook #viewer.read .bar{grid-template-columns:minmax(0,1fr) max-content;gap:0 6px;padding-inline:8px}
+ .finalBook #viewer.read .bar #versions{justify-self:start}
+ .finalBook #viewer.read .bar .kit{grid-column:2;grid-row:1}
+ .finalBook #viewer.read #chapters{grid-column:1/-1;grid-row:2;min-height:30px}
+ .finalBook #viewer.read .stage{margin:0}
+ .finalBook #viewer.read .step{top:50%;bottom:auto;transform:translateY(-50%)}
+ .finalBook #viewer.read .step.prev{left:10px}
+ .finalBook #viewer.read .step.next{right:10px}
+ .finalBook #pageControl #indicator{position:static;transform:none}
+}
+
 `;
 
 try{
@@ -206,14 +331,39 @@ try{
   el.dataset.ref=String(id);lazy.observe(el)
  };
  const css=document.createElement('style');css.textContent=meta.css+readerStyles;document.head.append(css);
+ // Keep the initial cover on screen until the embedded typefaces are ready.
+ if(document.fonts)await Promise.allSettled(['400 24px Affiche','400 24px Main','700 16px DM','400 16px DM'].map(font=>document.fonts.load(font)));
  const app=document.createElement('template');app.innerHTML=meta.html;
  // An image awaiting its encrypted chunk has no src yet. In that case
  // browsers report complete=true even before the first load event.
- const reader=meta.js.replace(/if\s*\(\s*im\.complete\s*\)\s*done\(\)/g,
+ // Apply the layout changes to the existing encrypted reader, without changing its files.
+ const reader=meta.js
+  .replace('innerWidth>=720||innerWidth>innerHeight*1.14','innerWidth>innerHeight && innerWidth>=540')
+  .replace('innerWidth<=550||(innerWidth<=700&&innerHeight>=innerWidth)','innerWidth<=1100&&innerHeight>=innerWidth')
+  .replace('const clearance=innerHeight<=520?39:55;', 'const clearance=6;')
+  .replace('function nextTo(n,dir){let p=folios(n);return clampPage(dir===1?p.at(-1)+1:p[0]-1)}',
+   `function nextTo(n,dir){
+     const p=folios(n);
+     let next=clampPage(dir===1?p.at(-1)+1:p[0]-1);
+     if(printEdition){
+       // Leave blank guards in the index but avoid stopping on empty screens.
+       if(!useSpread() && next===2)next=dir>0?3:1;
+       if(next===66||next===67)next=dir>0?68:65;
+     }
+     return next
+   }`)
+  .replace(/if\s*\(\s*im\.complete\s*\)\s*done\(\)/g,
    'if(im.complete && im.naturalWidth>0)done()');
  const script=document.createElement('script'), src=URL.createObjectURL(new Blob([reader],{type:'text/javascript'}));
- script.src=src;script.onload=()=>{URL.revokeObjectURL(src);document.body.classList.remove('startingBook');finalReader()};
- script.onerror=()=>{document.body.replaceChildren(gate);show('Ouverture interrompue','Rouvre le lien avec Safari, Chrome ou Firefox.');again.hidden=false};
+ script.src=src;
+ script.onload=()=>{
+  URL.revokeObjectURL(src);
+  try{
+   finalReader(assign);
+   document.body.classList.remove('startingBook');
+  }catch{script.onerror()}
+ };
+ script.onerror=()=>{css.remove();document.head.append(style);document.body.classList.remove('startingBook','finalBook');document.body.replaceChildren(gate);show('Ouverture interrompue','Rouvre le lien avec Safari, Chrome ou Firefox.');again.hidden=false};
  const style=document.getElementById('opening');style.remove();
  document.title='New York & Minneapolis · Juillet 2023';
  document.body.classList.add('startingBook');
