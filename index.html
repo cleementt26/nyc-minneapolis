@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow,noarchive,noimageindex,nosnippet">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#fcf8ed">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; worker-src 'none'">
+<title>Carnet de voyage · Album privé</title>
+<link rel="icon" href="data:,">
+<style id="opening">
+*{box-sizing:border-box}body{margin:0;color:#14233b;background:#fcf8ed;font:17px/1.5 system-ui,sans-serif}
+main{width:min(88%,510px);margin:auto;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:36px 0}
+.cover{background:#1543b3;color:#ffcf39;position:relative;transform:rotate(-7deg);border-radius:5px 2px 3px 5px;width:122px;height:135px;margin:0 auto 36px;box-shadow:0 2px #a2947e,0 6px #fff,0 9px #0e2554,-9px 16px 27px #59483938;display:grid;place-items:center}
+.cover:before{content:'';position:absolute;inset:0 auto 0 0;width:10%;background:linear-gradient(90deg,#081b49,transparent 65%,#ffffff50 74%,#0b277f)}
+.cover:after{content:'';position:absolute;bottom:13px;width:100%;height:13px;background:conic-gradient(#ffcf39 25%,#152138 25% 50%,#ffcf39 50% 75%,#152138 75%) 0 0/13px 13px}
+svg{width:63%;margin:-10px 0 0 5px}h1{font-size:clamp(2rem,7.2vw,3rem);line-height:1;letter-spacing:-.05em;margin:12px 0}
+small{font-size:12px;letter-spacing:.23em;text-transform:uppercase;font-weight:750;color:#1543b3}
+p{margin:9px auto;width:min(100%,395px)}button{color:white;background:#1543b3;border:0;border-radius:26px;padding:12px 23px;font:inherit;font-weight:700;margin:14px auto;cursor:pointer}
+.loading .cover{animation:sway 1.7s ease-in-out infinite alternate}@keyframes sway{to{transform:rotate(3deg) translateY(-4px)}}@media(prefers-reduced-motion:reduce){.loading .cover{animation:none}}
+</style></head>
+<body><main id="gate">
+<div class="cover" aria-hidden="true"><svg viewBox="0 0 80 80" fill="currentColor"><path d="M66 10c6-3 10 1 7 7L53 37l4 28-6 6-12-24-14 12 1 10-4 4-6-10-10-6 4-4 10 1 12-14L8 28l6-6 28 4Z"/></svg></div>
+<small>Carnet de voyage</small>
+<h1 id="gateTitle">Album privé</h1>
+<p id="gateText" role="status">Pour voir les photos, ouvre le lien complet reçu de ta famille, y compris la partie après le signe #.</p>
+<noscript>Active JavaScript pour ouvrir le livre.</noscript>
+<button hidden id="again">Réessayer</button>
+</main><script src="ouvrir.js"></script></body></html>
